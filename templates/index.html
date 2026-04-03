@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Tam Image Tone</title>
+    <link rel="stylesheet" href="/static/styles.css">
+  </head>
+  <body>
+    <main class="shell">
+      <section class="hero">
+        <div class="hero-bar">
+          <p class="eyebrow">Tam Image Tone</p>
+          <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Toggle night mode">Night</button>
+        </div>
+        <h1>Tam Image Tone</h1>
+        <p class="lede">
+          Upload an image, optionally add reference images, tune tone transfer and green reduction, then inspect the result with a before/after comparison view.
+        </p>
+      </section>
+
+      <section class="panel">
+        <form id="uploader" class="uploader">
+          <label class="field">
+            <span>Image to process</span>
+            <input type="file" name="image" accept="image/*" required>
+          </label>
+
+          <label class="field">
+            <span>Color reference image</span>
+            <input id="tone-image" type="file" name="tone_image" accept="image/*">
+            <small>If present, the output adopts the overall color cast of this image.</small>
+          </label>
+
+          <article id="reference-card" class="reference-card hidden" aria-live="polite">
+            <div class="reference-copy">
+              <p class="reference-label">Color Reference</p>
+              <p id="reference-name" class="reference-name"></p>
+              <p class="reference-note">This image is used as the source look for tone transfer.</p>
+            </div>
+            <img id="reference-preview" class="reference-preview" alt="Color reference preview">
+          </article>
+
+          <label class="field">
+            <span>Tone transfer intensity</span>
+            <div class="range-row">
+              <input id="tone-intensity" type="range" name="tone_transfer_intensity" min="0" max="1" step="0.05" value="1">
+              <output id="tone-intensity-value" for="tone-intensity">1.00</output>
+            </div>
+            <small>Lower values keep more of the original image character while still borrowing the reference tone.</small>
+          </label>
+
+          <label class="field">
+            <span>Green desaturation strength</span>
+            <div class="range-row">
+              <input id="green-stops" type="range" name="green_desaturation_stops" min="0" max="4" step="0.25" value="3">
+              <output id="green-stops-value" for="green-stops">3.00 stops</output>
+            </div>
+            <small>Higher values push green foliage and grass further toward a muted look.</small>
+          </label>
+
+          <button type="submit">Process Image</button>
+        </form>
+
+        <p id="message" class="message hidden"></p>
+      </section>
+
+      <section id="results" class="results hidden">
+        <article class="card">
+          <div class="card-head">
+            <h2>Before / After</h2>
+            <p id="profile-status"></p>
+          </div>
+          <div class="compare-meta">
+            <span>Drag the reveal slider to compare the original and processed versions.</span>
+            <output id="compare-value" for="compare-slider">50%</output>
+          </div>
+          <div class="compare-stage">
+            <img id="before-image" class="compare-image compare-base" alt="Original image preview">
+            <div id="after-clip" class="compare-overlay">
+              <img id="after-image" class="compare-image" alt="Processed image preview">
+            </div>
+            <div id="compare-handle" class="compare-handle" aria-hidden="true"></div>
+          </div>
+          <input id="compare-slider" class="compare-slider" type="range" min="0" max="100" step="1" value="50">
+          <a id="download-link" class="download">Download Result</a>
+        </article>
+      </section>
+    </main>
+
+    <script>
+      const form = document.getElementById("uploader");
+      const message = document.getElementById("message");
+      const results = document.getElementById("results");
+      const beforeImage = document.getElementById("before-image");
+      const afterImage = document.getElementById("after-image");
+      const afterClip = document.getElementById("after-clip");
+      const compareHandle = document.getElementById("compare-handle");
+      const compareSlider = document.getElementById("compare-slider");
+      const compareValue = document.getElementById("compare-value");
+      const downloadLink = document.getElementById("download-link");
+      const profileStatus = document.getElementById("profile-status");
+      const themeToggle = document.getElementById("theme-toggle");
+      const toneImage = document.getElementById("tone-image");
+      const referenceCard = document.getElementById("reference-card");
+      const referenceName = document.getElementById("reference-name");
+      const referencePreview = document.getElementById("reference-preview");
+      const toneIntensity = document.getElementById("tone-intensity");
+      const toneIntensityValue = document.getElementById("tone-intensity-value");
+      const greenStops = document.getElementById("green-stops");
+      const greenStopsValue = document.getElementById("green-stops-value");
+      const themeStorageKey = "tam-image-tone-theme";
+      let referenceUrl = null;
+
+      function applyTheme(theme) {
+        document.documentElement.dataset.theme = theme;
+        themeToggle.textContent = theme === "dark" ? "Day" : "Night";
+      }
+
+      function resolveInitialTheme() {
+        const savedTheme = localStorage.getItem(themeStorageKey);
+        if (savedTheme === "dark" || savedTheme === "light") {
+          return savedTheme;
+        }
+        return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+      }
+
+      function syncToneIntensity() {
+        toneIntensityValue.textContent = Number(toneIntensity.value).toFixed(2);
+      }
+
+      function syncGreenStops() {
+        greenStopsValue.textContent = `${Number(greenStops.value).toFixed(2)} stops`;
+      }
+
+      function updateComparison(value) {
+        afterClip.style.width = `${value}%`;
+        compareHandle.style.left = `${value}%`;
+        compareValue.textContent = `${value}%`;
+      }
+
+      toneIntensity.addEventListener("input", syncToneIntensity);
+      greenStops.addEventListener("input", syncGreenStops);
+      compareSlider.addEventListener("input", () => updateComparison(compareSlider.value));
+      themeToggle.addEventListener("click", () => {
+        const nextTheme = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+        localStorage.setItem(themeStorageKey, nextTheme);
+        applyTheme(nextTheme);
+      });
+      applyTheme(resolveInitialTheme());
+      syncToneIntensity();
+      syncGreenStops();
+      updateComparison(compareSlider.value);
+
+      function showMessage(text, kind) {
+        message.textContent = text;
+        message.className = `message ${kind}`;
+      }
+
+      function clearMessage() {
+        message.textContent = "";
+        message.className = "message hidden";
+      }
+
+      function updateReferencePreview() {
+        const file = toneImage.files[0];
+        if (referenceUrl) {
+          URL.revokeObjectURL(referenceUrl);
+          referenceUrl = null;
+        }
+
+        if (!file) {
+          referenceCard.classList.add("hidden");
+          referencePreview.removeAttribute("src");
+          referenceName.textContent = "";
+          return;
+        }
+
+        referenceUrl = URL.createObjectURL(file);
+        referencePreview.src = referenceUrl;
+        referenceName.textContent = file.name;
+        referenceCard.classList.remove("hidden");
+      }
+
+      toneImage.addEventListener("change", updateReferencePreview);
+
+      form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        clearMessage();
+        results.classList.add("hidden");
+        showMessage("Processing image...", "info");
+
+        try {
+          const sourceFile = form.elements.image.files[0];
+          const originalUrl = URL.createObjectURL(sourceFile);
+          const response = await fetch("/process", {
+            method: "POST",
+            body: new FormData(form)
+          });
+
+          const payload = await response.json();
+          if (!response.ok) {
+            throw new Error(payload.error || "Request failed.");
+          }
+
+          const dataUrl = `data:${payload.mime_type};base64,${payload.image_base64}`;
+          beforeImage.src = originalUrl;
+          afterImage.src = dataUrl;
+          downloadLink.href = dataUrl;
+          downloadLink.download = payload.download_name;
+          downloadLink.textContent = `Download ${payload.download_name}`;
+          profileStatus.textContent = payload.profile_status;
+          compareSlider.value = "50";
+          updateComparison(compareSlider.value);
+          results.classList.remove("hidden");
+          clearMessage();
+        } catch (error) {
+          showMessage(error.message, "error");
+        }
+      });
+    </script>
+  </body>
+</html>
